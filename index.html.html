@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>부산 3일 여행 지도 · Busan 3-Day Trip</title>
+
+<!-- Leaflet (키 불필요) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+
+<!-- 한글 폰트 (없으면 시스템 폰트로 대체) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+<style>
+  :root{
+    --bg:#0d1b2a;
+    --panel:#ffffff;
+    --ink:#13243a;
+    --muted:#6b7c93;
+    --line:#e7ecf2;
+    --d1:#0096c7;   /* Day 1 — 바다 */
+    --d2:#ef6f6c;   /* Day 2 — 핫플·카페 */
+    --d3:#8b5cf6;   /* Day 3 — BTS */
+    --sidebar-w:372px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    font-family:"Pretendard","Pretendard Variable",-apple-system,BlinkMacSystemFont,
+                "Apple SD Gothic Neo","Malgun Gothic","맑은 고딕",sans-serif;
+    color:var(--ink);background:var(--bg);
+    -webkit-font-smoothing:antialiased;
+    overflow:hidden;
+  }
+
+  .app{display:flex;height:100vh;width:100vw;}
+
+  /* ---------- Sidebar ---------- */
+  .sidebar{
+    width:var(--sidebar-w);flex:0 0 var(--sidebar-w);
+    background:var(--panel);height:100%;
+    display:flex;flex-direction:column;
+    box-shadow:2px 0 24px rgba(8,18,32,.28);z-index:500;
+  }
+  .brand{
+    padding:22px 24px 18px;color:#fff;
+    background:
+      radial-gradient(120% 120% at 0% 0%, #14334d 0%, #0d1b2a 60%) ;
+    border-bottom:1px solid rgba(255,255,255,.06);
+  }
+  .brand .eyebrow{
+    font-size:11px;letter-spacing:.32em;text-transform:uppercase;
+    color:#7fb6d6;font-weight:700;margin-bottom:8px;
+  }
+  .brand h1{
+    margin:0;font-size:27px;font-weight:800;line-height:1.12;letter-spacing:-.02em;
+  }
+  .brand h1 small{display:block;font-size:13px;font-weight:500;color:#9fb3c6;margin-top:6px;letter-spacing:.01em;}
+
+  /* Day tabs */
+  .tabs{display:flex;gap:7px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+  .tab{
+    flex:1 1 auto;min-width:0;cursor:pointer;border:1px solid var(--line);
+    background:#fff;border-radius:999px;padding:8px 6px;
+    font-size:12.5px;font-weight:700;color:var(--muted);text-align:center;
+    transition:.15s;white-space:nowrap;user-select:none;
+  }
+  .tab:hover{border-color:#cdd7e3;}
+  .tab.on{color:#fff;border-color:transparent;}
+  .tab[data-day="all"].on{background:var(--ink);}
+  .tab[data-day="1"].on{background:var(--d1);}
+  .tab[data-day="2"].on{background:var(--d2);}
+  .tab[data-day="3"].on{background:var(--d3);}
+
+  /* Place list (signature: colored timeline) */
+  .list{flex:1;overflow-y:auto;padding:10px 0 28px;}
+  .day-head{
+    display:flex;align-items:center;gap:9px;
+    padding:16px 22px 8px;font-size:12px;font-weight:800;letter-spacing:.04em;color:var(--muted);
+  }
+  .day-head .dot{width:9px;height:9px;border-radius:50%;}
+  .day-head.d1 .dot{background:var(--d1);} .day-head.d2 .dot{background:var(--d2);} .day-head.d3 .dot{background:var(--d3);}
+
+  .stop{
+    position:relative;display:flex;gap:14px;padding:11px 22px;cursor:pointer;
+    transition:background .14s;
+  }
+  .stop:hover{background:#f5f8fb;}
+  .stop.active{background:#eef5fb;}
+  .rail{position:relative;flex:0 0 30px;display:flex;justify-content:center;}
+  .rail::before{ /* connecting line */
+    content:"";position:absolute;top:30px;bottom:-22px;width:2px;background:var(--line);
+  }
+  .stop:last-child .rail::before{display:none;}
+  .num{
+    width:30px;height:30px;border-radius:50%;color:#fff;font-size:13px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;flex:0 0 30px;z-index:1;
+  }
+  .d1 .num{background:var(--d1);} .d2 .num{background:var(--d2);} .d3 .num{background:var(--d3);}
+  .stop .body{min-width:0;}
+  .stop .ttl{font-size:15px;font-weight:700;letter-spacing:-.01em;}
+  .stop .en{font-size:11px;color:#9aa8b8;margin-top:1px;font-weight:500;}
+  .stop .desc{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.5;}
+  .stop .cat{
+    display:inline-block;margin-top:7px;font-size:10.5px;font-weight:700;
+    padding:3px 8px;border-radius:999px;background:#eef2f7;color:#5d7286;letter-spacing:.02em;
+  }
+
+  .foot{padding:14px 22px 18px;font-size:11px;color:#9aa8b8;border-top:1px solid var(--line);line-height:1.6;}
+
+  /* ---------- Map ---------- */
+  .map-wrap{flex:1;position:relative;}
+  #map{position:absolute;inset:0;background:#dfe6ee;}
+
+  /* Custom pin marker */
+  .pin{
+    width:32px;height:32px;border-radius:50% 50% 50% 0;
+    transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;
+    box-shadow:0 3px 9px rgba(8,18,32,.35);border:2.5px solid #fff;
+  }
+  .pin span{transform:rotate(45deg);color:#fff;font-weight:800;font-size:13px;}
+  .pin.d1{background:var(--d1);} .pin.d2{background:var(--d2);} .pin.d3{background:var(--d3);}
+
+  /* Popup */
+  .leaflet-popup-content-wrapper{border-radius:14px;box-shadow:0 10px 30px rgba(8,18,32,.25);}
+  .leaflet-popup-content{margin:14px 16px;font-family:inherit;}
+  .pop .badge{display:inline-block;font-size:10.5px;font-weight:800;color:#fff;padding:3px 9px;border-radius:999px;letter-spacing:.03em;}
+  .pop.d1 .badge{background:var(--d1);} .pop.d2 .badge{background:var(--d2);} .pop.d3 .badge{background:var(--d3);}
+  .pop h3{margin:9px 0 1px;font-size:16px;letter-spacing:-.01em;}
+  .pop .en{font-size:11px;color:#9aa8b8;font-weight:500;}
+  .pop p{margin:8px 0 0;font-size:12.5px;color:#56697f;line-height:1.55;max-width:230px;}
+  .pop a{display:inline-block;margin-top:10px;font-size:12px;font-weight:700;color:#0a84d6;text-decoration:none;}
+  .pop a:hover{text-decoration:underline;}
+
+  /* Mobile menu toggle */
+  .menu-btn{display:none;}
+
+  @media (max-width:780px){
+    body{overflow:auto;}
+    .app{flex-direction:column;height:auto;min-height:100vh;}
+    .sidebar{width:100%;flex:none;height:auto;box-shadow:none;order:2;}
+    .map-wrap{order:1;height:54vh;min-height:340px;flex:none;}
+    .list{max-height:none;overflow:visible;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="eyebrow">Busan · 3 Day Trip</div>
+      <h1>부산 3일 여행 지도
+        <small>바다 · 핫플레이스 · BTS 성지순례</small>
+      </h1>
+    </div>
+
+    <div class="tabs" id="tabs">
+      <div class="tab on" data-day="all">전체</div>
+      <div class="tab" data-day="1">DAY 1</div>
+      <div class="tab" data-day="2">DAY 2</div>
+      <div class="tab" data-day="3">DAY 3</div>
+    </div>
+
+    <div class="list" id="list"></div>
+
+    <div class="foot">
+      지도 데이터 © OpenStreetMap · 타일 © CARTO<br/>
+      API 키 없이 공개 데이터로 제작 · 수업 실습용
+    </div>
+  </aside>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+  </div>
+</div>
+
+<script>
+/* ---------- 데이터: 부산 3일 코스 (좌표 = 공개 정보) ---------- */
+const DAYS = {
+  1:{title:"DAY 1 · 바다 & 해산물", color:"#0096c7"},
+  2:{title:"DAY 2 · 용궁사 & 핫플 & 카페", color:"#ef6f6c"},
+  3:{title:"DAY 3 · BTS 성지순례", color:"#8b5cf6"},
+};
+
+const PLACES = [
+  // ---- DAY 1 : 바다 & 해산물 ----
+  {day:1,no:1,name:"해운대해수욕장",en:"Haeundae Beach",cat:"바다",lat:35.1587,lng:129.1604,
+   desc:"부산을 대표하는 백사장. 도심 한가운데 펼쳐진 바다와 야경이 매력."},
+  {day:1,no:2,name:"광안리해수욕장",en:"Gwangalli Beach",cat:"바다·야경",lat:35.1532,lng:129.1187,
+   desc:"광안대교 야경과 카페·횟집 거리. 저녁 산책 코스로 인기."},
+  {day:1,no:3,name:"자갈치시장",en:"Jagalchi Market",cat:"해산물",lat:35.0966,lng:129.0306,
+   desc:"부산 최대 수산시장. 활어회와 갈치·고등어 구이로 유명."},
+  {day:1,no:4,name:"태종대",en:"Taejongdae",cat:"해안절경",lat:35.0536,lng:129.0857,
+   desc:"해안 절벽과 등대, 다누비 열차로 도는 영도의 절경."},
+  {day:1,no:5,name:"송정해수욕장",en:"Songjeong Beach",cat:"서핑",lat:35.1786,lng:129.1996,
+   desc:"한적하고 잔잔한 바다. 부산 서핑의 성지로 통하는 곳."},
+
+  // ---- DAY 2 : 용궁사 & 핫플 & 카페 ----
+  {day:2,no:1,name:"해동용궁사",en:"Haedong Yonggungsa",cat:"사찰",lat:35.1884,lng:129.2233,
+   desc:"바다 바로 위에 세워진 사찰. 일출 명소로 손꼽힌다."},
+  {day:2,no:2,name:"청사포 다릿돌전망대",en:"Cheongsapo Daritdol",cat:"전망·카페",lat:35.1601,lng:129.1976,
+   desc:"바다 위로 뻗은 전망대와 오션뷰 카페거리."},
+  {day:2,no:3,name:"흰여울문화마을",en:"Huinnyeoul Village",cat:"감성·카페",lat:35.0779,lng:129.0457,
+   desc:"영도 절벽 위 골목과 바다가 보이는 감성 카페들."},
+  {day:2,no:4,name:"F1963",en:"F1963",cat:"복합문화·카페",lat:35.1826,lng:129.0903,
+   desc:"옛 와이어 공장을 개조한 복합문화공간. 서점·카페·전시."},
+  {day:2,no:5,name:"송도구름산책로",en:"Songdo Skywalk",cat:"산책",lat:35.0747,lng:129.0163,
+   desc:"바다 위를 걷는 해상 산책로. 케이블카와 함께 즐기기 좋다."},
+
+  // ---- DAY 3 : BTS 성지순례 ----
+  {day:3,no:1,name:"감천문화마을",en:"Gamcheon Culture Village",cat:"BTS 벽화",lat:35.0975,lng:129.0107,
+   desc:"지민·정국 대형 벽화 앞에서 인증샷. 알록달록 산비탈 골목."},
+  {day:3,no:2,name:"다대포해수욕장",en:"Dadaepo Beach",cat:"BTS 지민",lat:35.0419,lng:129.0186,
+   desc:"지민이 새해 소원을 빌었던 낙조 명소. '고우니 생태길' 산책 코스."},
+  {day:3,no:3,name:"회동수원지",en:"Hoedong Reservoir",cat:"BTS 지민투어",lat:35.2470,lng:129.1330,
+   desc:"지민투어로 유명한 땅뫼산 황토숲길 산책로."},
+  {day:3,no:4,name:"서동미로시장",en:"Seodong Maze Market",cat:"BTS 먹거리",lat:35.2415,lng:129.1156,
+   desc:"미로처럼 얽힌 골목 시장. 지민 단골로 알려진 분식집이 있다."},
+  {day:3,no:5,name:"부산아시아드주경기장",en:"Busan Asiad Stadium",cat:"BTS 콘서트",lat:35.1899,lng:129.0593,
+   desc:"2026년 6월 BTS 부산 콘서트가 열린 공연장."},
+];
+
+/* ---------- 지도 초기화 ---------- */
+const map = L.map("map",{zoomControl:true,scrollWheelZoom:true}).setView([35.13,129.08],11);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",{
+  attribution:'© OpenStreetMap © CARTO', subdomains:"abcd", maxZoom:19
+}).addTo(map);
+
+/* ---------- 마커 / 경로 / 리스트 렌더링 ---------- */
+const markers = {};   // key: day-no
+let routes = {};      // day -> polyline
+
+function pinIcon(day,no){
+  return L.divIcon({
+    className:"",
+    html:`<div class="pin d${day}"><span>${no}</span></div>`,
+    iconSize:[32,32], iconAnchor:[16,32], popupAnchor:[0,-30]
+  });
+}
+function popupHtml(p){
+  const gmap=`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+  return `<div class="pop d${p.day}">
+    <span class="badge">DAY ${p.day} · ${p.cat}</span>
+    <h3>${p.name}</h3><div class="en">${p.en}</div>
+    <p>${p.desc}</p>
+    <a href="${gmap}" target="_blank" rel="noopener">📍 지도에서 길찾기 →</a>
+  </div>`;
+}
+
+// 마커 + 경로선 생성
+[1,2,3].forEach(d=>{
+  const pts=PLACES.filter(p=>p.day===d).sort((a,b)=>a.no-b.no);
+  pts.forEach(p=>{
+    const m=L.marker([p.lat,p.lng],{icon:pinIcon(p.day,p.no)})
+            .bindPopup(popupHtml(p));
+    m.addTo(map);
+    markers[`${p.day}-${p.no}`]=m;
+  });
+  routes[d]=L.polyline(pts.map(p=>[p.lat,p.lng]),{
+    color:DAYS[d].color,weight:3,opacity:.55,dashArray:"2 8",lineCap:"round"
+  });
+});
+
+// 리스트 만들기
+const listEl=document.getElementById("list");
+function buildList(filter){
+  listEl.innerHTML="";
+  [1,2,3].forEach(d=>{
+    if(filter!=="all" && String(d)!==filter) return;
+    const head=document.createElement("div");
+    head.className=`day-head d${d}`;
+    head.innerHTML=`<span class="dot"></span>${DAYS[d].title}`;
+    listEl.appendChild(head);
+    PLACES.filter(p=>p.day===d).sort((a,b)=>a.no-b.no).forEach(p=>{
+      const row=document.createElement("div");
+      row.className=`stop d${d}`;
+      row.dataset.key=`${p.day}-${p.no}`;
+      row.innerHTML=`
+        <div class="rail"><div class="num">${p.no}</div></div>
+        <div class="body">
+          <div class="ttl">${p.name}</div>
+          <div class="en">${p.en}</div>
+          <div class="desc">${p.desc}</div>
+          <span class="cat">${p.cat}</span>
+        </div>`;
+      row.addEventListener("click",()=>focusPlace(p,row));
+      listEl.appendChild(row);
+    });
+  });
+}
+
+function focusPlace(p,row){
+  document.querySelectorAll(".stop.active").forEach(s=>s.classList.remove("active"));
+  if(row) row.classList.add("active");
+  map.flyTo([p.lat,p.lng],15,{duration:.7});
+  markers[`${p.day}-${p.no}`].openPopup();
+}
+
+/* ---------- 탭 필터 ---------- */
+function applyFilter(day){
+  // 마커 표시/숨김
+  Object.entries(markers).forEach(([key,m])=>{
+    const d=key.split("-")[0];
+    const show=(day==="all"||d===day);
+    if(show){ if(!map.hasLayer(m)) m.addTo(map); }
+    else{ if(map.hasLayer(m)) map.removeLayer(m); }
+  });
+  // 경로선: 특정 DAY 선택 시에만 표시
+  [1,2,3].forEach(d=>{
+    const r=routes[d];
+    if(day!=="all" && String(d)===day){ if(!map.hasLayer(r)) r.addTo(map); }
+    else if(map.hasLayer(r)) map.removeLayer(r);
+  });
+  buildList(day);
+  fitView(day);
+}
+function fitView(day){
+  const pts=PLACES.filter(p=>day==="all"||String(p.day)===day).map(p=>[p.lat,p.lng]);
+  if(pts.length) map.fitBounds(pts,{padding:[60,60],maxZoom:13});
+}
+
+document.getElementById("tabs").addEventListener("click",e=>{
+  const t=e.target.closest(".tab"); if(!t) return;
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+  t.classList.add("on");
+  applyFilter(t.dataset.day);
+});
+
+/* ---------- 시작 ---------- */
+buildList("all");
+fitView("all");
+</script>
+</body>
+</html>
